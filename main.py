@@ -32,21 +32,27 @@ def main():
                 print("Goodbye!")
                 break
             
-            # Stream events
-            events = graph.stream(
-                {"messages": [HumanMessage(content=user_input)]},
-                config,
-                stream_mode="values"
-            )
+            # Use astream_events for token-level streaming
+            print(f"\nWeatherBot: ", end="", flush=True)
             
-            for event in events:
-                messages = event.get("messages")
-                if messages:
-                    last_msg = messages[-1]
-                    # Only print the final AI response (not tool calls, not tool outputs)
-                    if last_msg.type == "ai" and not last_msg.tool_calls:
-                         print(f"\nKakaJi: {last_msg.content}")
-                         
+            async def stream_response():
+                async for event in graph.astream_events(
+                    {"messages": [HumanMessage(content=user_input)]},
+                    config,
+                    version="v2"
+                ):
+                    kind = event["event"]
+                    # Stream tokens from the chat model
+                    if kind == "on_chat_model_stream":
+                        content = event["data"]["chunk"].content
+                        if content:
+                            print(content, end="", flush=True)
+            
+            # Run the async function
+            import asyncio
+            asyncio.run(stream_response())
+            print()  # New line after streaming
+
         except Exception as e:
             print(f"An error occurred: {e}")
 

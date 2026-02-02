@@ -12,7 +12,15 @@ tools = [get_weather]
 tool_node_prebuilt = ToolNode(tools)
 
 # Initialize Model
-model = ChatOpenAI(model="gpt-4o-mini", temperature=0)
+
+model = ChatOpenAI(
+    base_url="http://localhost:8080/v1",
+    api_key="required-but-not-used",
+    model="qwen2.5-7b",    #"lmeta-llama-3.1-8b-instruct",
+    temperature=0
+)
+
+# model = ChatOpenAI(model="gpt-4o-mini", temperature=0)
 model_with_tools = model.bind_tools(tools)
 
 def agent_node(state: AgentState) -> Command[Literal["tools", "__end__"]]:
@@ -23,7 +31,7 @@ def agent_node(state: AgentState) -> Command[Literal["tools", "__end__"]]:
     
     # Define Persona
     system_prompt = (
-        "You are a witty, friendly, and helpful Weather Agent. "
+        "You are a witty, friendly, and helpful and Intelligent Weather Agent. "
         "When providing weather updates, be descriptive and include all available details "
         "(temperature, conditions, wind speed/direction, and whether it's day or night). "
         "Add a touch of humor or a friendly comment about the weather (e.g., suggesting an umbrella if raining, "
@@ -35,7 +43,21 @@ def agent_node(state: AgentState) -> Command[Literal["tools", "__end__"]]:
     # (or you could modify state to have a persistent system message, but this is simpler for now)
     messages_with_prompt = [{"role": "system", "content": system_prompt}] + messages
     
-    response = model_with_tools.invoke(messages_with_prompt)
+    # response = model_with_tools.invoke(messages_with_prompt)
+    
+    # Using stream instead of invoke as requested
+    chunks = []
+    for chunk in model_with_tools.stream(messages_with_prompt):
+        chunks.append(chunk)
+
+    # Aggregate chunks to get the final message
+    if chunks:
+        response = chunks[0]
+        for chunk in chunks[1:]:
+            response += chunk
+    else:
+        # Fallback if no chunks (unlikely)
+        response = getattr(model_with_tools, "invoke")(messages_with_prompt)
     
     # If the model requests a tool call, route to "tools"
     if response.tool_calls:
